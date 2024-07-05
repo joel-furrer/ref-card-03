@@ -1,0 +1,29 @@
+services:
+
+  db:
+
+    image: mariadb
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: 123456
+      MARIADB_DATABASE: jokedb
+      MARIADB_USER: jokedbuser
+      MARIADB_PASSWORD: 123456
+    volumes:
+      - db:/var/lib/mysql:Z
+
+  app:
+    image: ref-card-03:latest
+    restart: unless-stopped
+    build: .
+    environment:
+      DB_URL: jdbc:mariadb://db:3306/jokedb
+      DB_USERNAME: jokedbuser
+      DB_PASSWORD: 123456
+    ports:
+      - 8080:8080
+    depends_on:
+      - db
+
+volumes:
+  db:
