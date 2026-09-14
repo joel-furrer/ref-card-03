@@ -1,29 +1,32 @@
 services:
+    db:
+        image: mariadb:11
+        restart: unless-stopped
+        environment:
+            MARIADB_ROOT_PASSWORD: 123456
+            MARIADB_DATABASE: jokedb
+            MARIADB_USER: jokedbuser
+            MARIADB_PASSWORD: 123456
+        volumes:
+            - db:/var/lib/mysql
+        healthcheck:
+            test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+            interval: 5s
+            timeout: 5s
+            retries: 20
 
-  db:
-
-    image: mariadb
-    restart: unless-stopped
-    environment:
-      MARIADB_ROOT_PASSWORD: 123456
-      MARIADB_DATABASE: jokedb
-      MARIADB_USER: jokedbuser
-      MARIADB_PASSWORD: 123456
-    volumes:
-      - db:/var/lib/mysql:Z
-
-  app:
-    image: ref-card-03:latest
-    restart: unless-stopped
-    build: .
-    environment:
-      DB_URL: jdbc:mariadb://db:3306/jokedb
-      DB_USERNAME: jokedbuser
-      DB_PASSWORD: 123456
-    ports:
-      - 8080:8080
-    depends_on:
-      - db
+    app:
+        build: .
+        restart: unless-stopped
+        ports:
+            - "8080:8080"
+        environment:
+            DB_URL: jdbc:mariadb://db:3306/jokedb
+            DB_USERNAME: jokedbuser
+            DB_PASSWORD: 123456
+        depends_on:
+            db:
+                condition: service_healthy
 
 volumes:
-  db:
+    db:
