@@ -1,93 +1,977 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml"
-	xmlns:th="http://www.thymeleaf.org">
+<html lang="de"
+      xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org">
+
 <head>
-	<meta charset="UTF-8" />
-	<meta name="viewport"
-		content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-	<title>Architecture Ref. Card 03</title>
-	<link rel="stylesheet"
-		href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css"
-		integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T"
-		crossorigin="anonymous" />
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+	<title>JokeHub - Joke Management</title>
+
 	<style>
-		.color1 { background-color: #355C7D; }
-		.color2 { background-color: #6C5B7B; }
-		.color3 { background-color: #C06C84; }
-		.color4 { background-color: #F67280; }
-		body { background-color: #355C7D; color: aliceblue; font-family: sans-serif }
-		.jokes { background-color: #C06C84; padding: 20px; border-radius: 10px; margin-top: 10px}
-		img {
-			animation: shake 1s;
-			animation-iteration-count: infinite;
+		* {
+			box-sizing: border-box;
+			margin: 0;
+			padding: 0;
 		}
-		@keyframes shake {
-			0% { transform: translate(1px, 1px) rotate(0deg); }
-			10% { transform: translate(-1px, -2px) rotate(-1deg); }
-			20% { transform: translate(-3px, 0px) rotate(1deg); }
-			30% { transform: translate(3px, 2px) rotate(0deg); }
-			40% { transform: translate(1px, -1px) rotate(1deg); }
-			50% { transform: translate(-1px, 2px) rotate(-1deg); }
-			60% { transform: translate(-3px, 1px) rotate(0deg); }
-			70% { transform: translate(3px, 1px) rotate(-1deg); }
-			80% { transform: translate(-1px, -1px) rotate(1deg); }
-			90% { transform: translate(1px, 2px) rotate(0deg); }
-			100% { transform: translate(1px, -2px) rotate(-1deg); }
+
+		body {
+			font-family: Arial, Helvetica, sans-serif;
+			background: #0f172a;
+			color: #e2e8f0;
+			min-height: 100vh;
+		}
+
+		header {
+			background: #111827;
+			border-bottom: 1px solid #1e293b;
+			padding: 20px 40px;
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			position: sticky;
+			top: 0;
+			z-index: 100;
+		}
+
+		.logo {
+			display: flex;
+			align-items: center;
+			gap: 12px;
+		}
+
+		.logo-icon {
+			width: 42px;
+			height: 42px;
+			border-radius: 12px;
+			background: linear-gradient(135deg, #6366f1, #8b5cf6);
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			font-size: 22px;
+		}
+
+		.logo h1 {
+			font-size: 20px;
+			color: white;
+		}
+
+		.logo span {
+			display: block;
+			color: #64748b;
+			font-size: 12px;
+			margin-top: 2px;
+		}
+
+		main {
+			max-width: 1200px;
+			margin: 0 auto;
+			padding: 40px 20px;
+		}
+
+		.hero {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			gap: 20px;
+			margin-bottom: 30px;
+		}
+
+		.hero h2 {
+			font-size: 32px;
+			color: white;
+			margin-bottom: 8px;
+		}
+
+		.hero p {
+			color: #94a3b8;
+		}
+
+		button {
+			border: none;
+			cursor: pointer;
+			font-family: inherit;
+			transition: 0.2s ease;
+		}
+
+		.btn-primary {
+			background: linear-gradient(135deg, #6366f1, #8b5cf6);
+			color: white;
+			padding: 12px 20px;
+			border-radius: 10px;
+			font-weight: bold;
+			font-size: 14px;
+		}
+
+		.btn-primary:hover {
+			transform: translateY(-2px);
+			box-shadow: 0 8px 25px rgba(99, 102, 241, 0.3);
+		}
+
+		.toolbar {
+			background: #111827;
+			border: 1px solid #1e293b;
+			border-radius: 14px;
+			padding: 15px;
+			margin-bottom: 20px;
+			display: flex;
+			gap: 15px;
+		}
+
+		.search {
+			flex: 1;
+			background: #0f172a;
+			border: 1px solid #334155;
+			color: white;
+			padding: 12px 15px;
+			border-radius: 9px;
+			outline: none;
+		}
+
+		.search:focus {
+			border-color: #6366f1;
+		}
+
+		.stats {
+			display: grid;
+			grid-template-columns: repeat(3, 1fr);
+			gap: 15px;
+			margin-bottom: 25px;
+		}
+
+		.stat {
+			background: #111827;
+			border: 1px solid #1e293b;
+			border-radius: 14px;
+			padding: 20px;
+		}
+
+		.stat-label {
+			color: #64748b;
+			font-size: 13px;
+			margin-bottom: 8px;
+		}
+
+		.stat-value {
+			font-size: 28px;
+			font-weight: bold;
+			color: white;
+		}
+
+		.jokes {
+			display: grid;
+			grid-template-columns: repeat(2, 1fr);
+			gap: 15px;
+		}
+
+		.joke-card {
+			background: #111827;
+			border: 1px solid #1e293b;
+			border-radius: 14px;
+			padding: 20px;
+			transition: 0.2s ease;
+		}
+
+		.joke-card:hover {
+			border-color: #475569;
+			transform: translateY(-2px);
+		}
+
+		.joke-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 15px;
+		}
+
+		.joke-id {
+			color: #818cf8;
+			font-size: 13px;
+			font-weight: bold;
+		}
+
+		.rating {
+			background: #422006;
+			color: #fbbf24;
+			padding: 5px 9px;
+			border-radius: 7px;
+			font-size: 12px;
+			font-weight: bold;
+		}
+
+		.joke-text {
+			color: #cbd5e1;
+			line-height: 1.6;
+			min-height: 70px;
+			margin-bottom: 18px;
+		}
+
+		.meta {
+			display: flex;
+			gap: 8px;
+			flex-wrap: wrap;
+			margin-bottom: 18px;
+		}
+
+		.badge {
+			background: #1e293b;
+			color: #94a3b8;
+			padding: 5px 9px;
+			border-radius: 6px;
+			font-size: 11px;
+		}
+
+		.actions {
+			display: flex;
+			gap: 8px;
+			border-top: 1px solid #1e293b;
+			padding-top: 15px;
+		}
+
+		.btn {
+			padding: 8px 13px;
+			border-radius: 7px;
+			font-size: 12px;
+			font-weight: bold;
+		}
+
+		.btn-edit {
+			background: #1e293b;
+			color: #c7d2fe;
+		}
+
+		.btn-edit:hover {
+			background: #334155;
+		}
+
+		.btn-delete {
+			background: #3f1d1d;
+			color: #fca5a5;
+		}
+
+		.btn-delete:hover {
+			background: #7f1d1d;
+		}
+
+		.empty {
+			background: #111827;
+			border: 1px dashed #334155;
+			border-radius: 14px;
+			padding: 60px 20px;
+			text-align: center;
+			color: #64748b;
+			grid-column: 1 / -1;
+		}
+
+		/* Modal */
+
+		.modal {
+			display: none;
+			position: fixed;
+			inset: 0;
+			background: rgba(0, 0, 0, 0.7);
+			align-items: center;
+			justify-content: center;
+			padding: 20px;
+			z-index: 1000;
+		}
+
+		.modal.active {
+			display: flex;
+		}
+
+		.modal-content {
+			width: 100%;
+			max-width: 550px;
+			background: #111827;
+			border: 1px solid #334155;
+			border-radius: 16px;
+			padding: 25px;
+			box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5);
+		}
+
+		.modal-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 25px;
+		}
+
+		.modal-header h3 {
+			color: white;
+			font-size: 22px;
+		}
+
+		.close {
+			background: transparent;
+			color: #64748b;
+			font-size: 25px;
+			cursor: pointer;
+		}
+
+		.close:hover {
+			color: white;
+		}
+
+		.form-group {
+			margin-bottom: 18px;
+		}
+
+		label {
+			display: block;
+			color: #94a3b8;
+			font-size: 13px;
+			margin-bottom: 7px;
+		}
+
+		input,
+		textarea,
+		select {
+			width: 100%;
+			background: #0f172a;
+			border: 1px solid #334155;
+			color: white;
+			padding: 12px;
+			border-radius: 8px;
+			outline: none;
+			font-family: inherit;
+		}
+
+		textarea {
+			min-height: 130px;
+			resize: vertical;
+		}
+
+		input:focus,
+		textarea:focus,
+		select:focus {
+			border-color: #6366f1;
+		}
+
+		.form-row {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 15px;
+		}
+
+		.modal-actions {
+			display: flex;
+			justify-content: flex-end;
+			gap: 10px;
+			margin-top: 25px;
+		}
+
+		.btn-cancel {
+			background: #1e293b;
+			color: #cbd5e1;
+			padding: 11px 18px;
+			border-radius: 8px;
+		}
+
+		.btn-save {
+			background: #6366f1;
+			color: white;
+			padding: 11px 18px;
+			border-radius: 8px;
+			font-weight: bold;
+		}
+
+		.btn-save:hover {
+			background: #4f46e5;
+		}
+
+		.loading {
+			text-align: center;
+			padding: 60px;
+			color: #64748b;
+			grid-column: 1 / -1;
+		}
+
+		.error {
+			background: #450a0a;
+			border: 1px solid #7f1d1d;
+			color: #fca5a5;
+			padding: 15px;
+			border-radius: 10px;
+			margin-bottom: 20px;
+			display: none;
+		}
+
+		@media (max-width: 800px) {
+			header {
+				padding: 15px 20px;
+			}
+
+			main {
+				padding: 25px 15px;
+			}
+
+			.hero {
+				align-items: flex-start;
+				flex-direction: column;
+			}
+
+			.stats {
+				grid-template-columns: 1fr;
+			}
+
+			.jokes {
+				grid-template-columns: 1fr;
+			}
+
+			.form-row {
+				grid-template-columns: 1fr;
+			}
 		}
 	</style>
 </head>
+
 <body>
-	<div class="container">
-		<div class="row">
 
-			<div class="col-md-6">
-				<h1>Architecture Ref. Card 03</h1>
-				<small>Spring Application with JPA/Database (MariaDB)</small>
-			</div>
-		</div>
-		<div class="row">
-			<div class="col-md-12">
-				<div class="list-group">
-					<div th:each="joke : ${jokelist}">
+<header>
+	<div class="logo">
+		<div class="logo-icon">😂</div>
 
-						<div
-							class="jokes list-group-item list-group-item-action flex-column align-items-start">
-							<div class="d-flex w-100 justify-content-between">
-								<h5 class="mb-1" th:text="${'Witz ' + joke.id}"></h5>
-								<small th:text="${'Rating: ' + joke.rating}"></small>
-							</div>
-							<p class="mb-1" th:text="${joke.text}"></p>
-							<small th:text="${joke.creationDate}"></small>,
-							<small th:text="${joke.getSection().getName()}"></small>
-						</div>
-					</div>
-				</div>
-			</div>
-		</div>
-
-		<div class="row">
-			<div class="col-md-12">
-				<div style="text-align: center">
-					<img src="database.png" style="width:60px"/>
-				</div>
-			</div>
+		<div>
+			<h1>JokeHub</h1>
+			<span>Spring Boot Joke Management</span>
 		</div>
 	</div>
 
+	<button class="btn-primary" onclick="openCreateModal()">
+		+ Neuer Witz
+	</button>
+</header>
+
+<main>
+
+	<div class="hero">
+		<div>
+			<h2>Witze verwalten</h2>
+			<p>Erstellen, bearbeiten und löschen von Witzen über die REST API.</p>
+		</div>
+	</div>
+
+	<div id="error" class="error"></div>
+
+	<div class="stats">
+		<div class="stat">
+			<div class="stat-label">Witze gesamt</div>
+			<div class="stat-value" id="totalJokes">0</div>
+		</div>
+
+		<div class="stat">
+			<div class="stat-label">Durchschnittliche Bewertung</div>
+			<div class="stat-value" id="averageRating">0</div>
+		</div>
+
+		<div class="stat">
+			<div class="stat-label">API</div>
+			<div class="stat-value">v1</div>
+		</div>
+	</div>
+
+	<div class="toolbar">
+		<input
+				class="search"
+				id="search"
+				type="text"
+				placeholder="Witze durchsuchen..."
+				oninput="filterJokes()">
+	</div>
+
+	<div class="jokes" id="jokes">
+		<div class="loading">
+			Witze werden geladen...
+		</div>
+	</div>
+
+</main>
+
+<!-- Create / Edit Modal -->
+
+<div class="modal" id="jokeModal">
+
+	<div class="modal-content">
+
+		<div class="modal-header">
+			<h3 id="modalTitle">Neuen Witz erstellen</h3>
+
+			<button class="close" onclick="closeModal()">
+				×
+			</button>
+		</div>
+
+		<form id="jokeForm">
+
+			<input type="hidden" id="jokeId">
+
+			<div class="form-group">
+				<label for="text">Witz</label>
+
+				<textarea
+						id="text"
+						placeholder="Schreibe hier deinen Witz..."
+						required></textarea>
+			</div>
+
+			<div class="form-row">
+
+				<div class="form-group">
+					<label for="rating">Bewertung</label>
+
+					<input
+							id="rating"
+							type="number"
+							min="0"
+							max="10"
+							value="5"
+							required>
+				</div>
+
+				<div class="form-group">
+					<label for="creationDate">Datum</label>
+
+					<input
+							id="creationDate"
+							type="date"
+							required>
+				</div>
+
+			</div>
+
+			<div class="form-group">
+				<label for="section">Kategorie-ID</label>
+
+				<input
+						id="section"
+						type="number"
+						min="1"
+						placeholder="z.B. 1"
+						required>
+			</div>
+
+			<div class="modal-actions">
+
+				<button
+						type="button"
+						class="btn-cancel"
+						onclick="closeModal()">
+					Abbrechen
+				</button>
+
+				<button
+						type="submit"
+						class="btn-save">
+					Speichern
+				</button>
+
+			</div>
+
+		</form>
+
+	</div>
+
+</div>
+
+<script>
+
+	const API_URL = "/api/v1/jokes";
+
+	let jokes = [];
+	let editingId = null;
 
 
+	document.addEventListener("DOMContentLoaded", () => {
+		loadJokes();
 
-	<script src="https://code.jquery.com/jquery-3.3.1.slim.min.js"
-		integrity="sha384-q8i/X+965DzO0rT7abK41JStQIAqVgRVzpbzo5smXKp4YfRvH+8abtTE1Pi6jizo"
-		crossorigin="anonymous"></script>
-	<script
-		src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.7/umd/popper.min.js"
-		integrity="sha384-UO2eT0CpHqdSJQ6hJty5KVphtPhzWj9WO1clHTMGa3JDZwrnQq4sF86dIHNDz0W1"
-		crossorigin="anonymous"></script>
-	<script
-		src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js"
-		integrity="sha384-JjSmVgyd0p3pXB1rRibZUAYoIIy6OrQ6VrjIEaFf/nJGzIxFDsf4x0xIM+B07jRM"
-		crossorigin="anonymous"></script>
+		document
+				.getElementById("jokeForm")
+				.addEventListener("submit", saveJoke);
+	});
+
+
+	async function loadJokes() {
+
+		try {
+
+			const response = await fetch(API_URL);
+
+			if (!response.ok) {
+				throw new Error("Fehler beim Laden der Witze.");
+			}
+
+			jokes = await response.json();
+
+			renderJokes();
+			updateStats();
+
+		} catch (error) {
+
+			showError(error.message);
+
+		}
+	}
+
+
+	function renderJokes() {
+
+		const container = document.getElementById("jokes");
+
+		const searchValue =
+				document
+						.getElementById("search")
+						.value
+						.toLowerCase();
+
+		const filteredJokes = jokes.filter(joke =>
+				joke.text &&
+				joke.text.toLowerCase().includes(searchValue)
+		);
+
+		if (filteredJokes.length === 0) {
+
+			container.innerHTML = `
+                <div class="empty">
+                    <div style="font-size: 40px; margin-bottom: 10px;">
+                        😂
+                    </div>
+
+                    <div>
+                        Keine Witze gefunden.
+                    </div>
+                </div>
+            `;
+
+			return;
+		}
+
+		container.innerHTML = filteredJokes
+				.map(joke => createJokeCard(joke))
+				.join("");
+	}
+
+
+	function createJokeCard(joke) {
+
+		const sectionName =
+				joke.section && joke.section.name
+						? joke.section.name
+						: "Keine Kategorie";
+
+		const date =
+				joke.creationDate
+						? joke.creationDate
+						: "-";
+
+		return `
+            <div class="joke-card">
+
+                <div class="joke-header">
+
+                    <div class="joke-id">
+                        #${joke.id}
+                    </div>
+
+                    <div class="rating">
+                        ★ ${joke.rating}/10
+                    </div>
+
+                </div>
+
+                <div class="joke-text">
+                    ${escapeHtml(joke.text)}
+                </div>
+
+                <div class="meta">
+
+                    <span class="badge">
+                        ${escapeHtml(sectionName)}
+                    </span>
+
+                    <span class="badge">
+                        ${date}
+                    </span>
+
+                </div>
+
+                <div class="actions">
+
+                    <button
+                            class="btn btn-edit"
+                            onclick="openEditModal(${joke.id})">
+                        Bearbeiten
+                    </button>
+
+                    <button
+                            class="btn btn-delete"
+                            onclick="deleteJoke(${joke.id})">
+                        Löschen
+                    </button>
+
+                </div>
+
+            </div>
+        `;
+	}
+
+
+	function filterJokes() {
+		renderJokes();
+	}
+
+
+	function updateStats() {
+
+		document.getElementById("totalJokes").textContent =
+				jokes.length;
+
+		if (jokes.length === 0) {
+
+			document.getElementById("averageRating").textContent =
+					"0";
+
+			return;
+		}
+
+		const total =
+				jokes.reduce(
+						(sum, joke) => sum + Number(joke.rating || 0),
+						0
+				);
+
+		const average =
+				(total / jokes.length).toFixed(1);
+
+		document.getElementById("averageRating").textContent =
+				average;
+	}
+
+
+	function openCreateModal() {
+
+		editingId = null;
+
+		document.getElementById("modalTitle").textContent =
+				"Neuen Witz erstellen";
+
+		document.getElementById("jokeForm").reset();
+
+		document.getElementById("jokeId").value = "";
+
+		document.getElementById("rating").value = 5;
+
+		document.getElementById("creationDate").value =
+				new Date().toISOString().split("T")[0];
+
+		document
+				.getElementById("jokeModal")
+				.classList.add("active");
+	}
+
+
+	function openEditModal(id) {
+
+		const joke =
+				jokes.find(item => item.id === id);
+
+		if (!joke) {
+			return;
+		}
+
+		editingId = id;
+
+		document.getElementById("modalTitle").textContent =
+				"Witz bearbeiten";
+
+		document.getElementById("jokeId").value =
+				joke.id;
+
+		document.getElementById("text").value =
+				joke.text || "";
+
+		document.getElementById("rating").value =
+				joke.rating || 0;
+
+		document.getElementById("creationDate").value =
+				joke.creationDate || "";
+
+		document.getElementById("section").value =
+				joke.section && joke.section.id
+						? joke.section.id
+						: "";
+
+		document
+				.getElementById("jokeModal")
+				.classList.add("active");
+	}
+
+
+	function closeModal() {
+
+		document
+				.getElementById("jokeModal")
+				.classList.remove("active");
+	}
+
+
+	async function saveJoke(event) {
+
+		event.preventDefault();
+
+		const text =
+				document.getElementById("text").value;
+
+		const rating =
+				Number(document.getElementById("rating").value);
+
+		const creationDate =
+				document.getElementById("creationDate").value;
+
+		const sectionId =
+				Number(document.getElementById("section").value);
+
+		const joke = {
+			text: text,
+			rating: rating,
+			creationDate: creationDate,
+			section: {
+				id: sectionId
+			}
+		};
+
+		try {
+
+			let response;
+
+			if (editingId) {
+
+				response = await fetch(
+						`${API_URL}/${editingId}`,
+						{
+							method: "PUT",
+							headers: {
+								"Content-Type": "application/json"
+							},
+							body: JSON.stringify(joke)
+						}
+				);
+
+			} else {
+
+				response = await fetch(
+						API_URL,
+						{
+							method: "POST",
+							headers: {
+								"Content-Type": "application/json"
+							},
+							body: JSON.stringify(joke)
+						}
+				);
+			}
+
+			if (!response.ok) {
+
+				const errorText =
+						await response.text();
+
+				throw new Error(
+						errorText || "Fehler beim Speichern."
+				);
+			}
+
+			closeModal();
+
+			await loadJokes();
+
+		} catch (error) {
+
+			showError(error.message);
+
+		}
+	}
+
+
+	async function deleteJoke(id) {
+
+		const confirmed =
+				confirm(
+						"Möchtest du diesen Witz wirklich löschen?"
+				);
+
+		if (!confirmed) {
+			return;
+		}
+
+		try {
+
+			const response =
+					await fetch(
+							`${API_URL}/${id}`,
+							{
+								method: "DELETE"
+							}
+					);
+
+			if (!response.ok) {
+				throw new Error(
+						"Der Witz konnte nicht gelöscht werden."
+				);
+			}
+
+			await loadJokes();
+
+		} catch (error) {
+
+			showError(error.message);
+
+		}
+	}
+
+
+	function showError(message) {
+
+		const error =
+				document.getElementById("error");
+
+		error.textContent = message;
+
+		error.style.display = "block";
+
+		setTimeout(() => {
+			error.style.display = "none";
+		}, 5000);
+	}
+
+
+	function escapeHtml(value) {
+
+		if (!value) {
+			return "";
+		}
+
+		return value
+				.replaceAll("&", "&amp;")
+				.replaceAll("<", "&lt;")
+				.replaceAll(">", "&gt;")
+				.replaceAll('"', "&quot;")
+				.replaceAll("'", "&#039;");
+	}
+
+
+	window.addEventListener("click", event => {
+
+		const modal =
+				document.getElementById("jokeModal");
+
+		if (event.target === modal) {
+			closeModal();
+		}
+	});
+
+</script>
 
 </body>
 </html>
