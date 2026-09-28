@@ -1,108 +1,94 @@
----
 - name: Configure database server
   hosts: db
   become: true
-
   tasks:
-      - name: Install MariaDB
-        ansible.builtin.apt:
-            name:
-                - mariadb-server
-                - python3-pymysql
-            state: present
-            update_cache: true
-
-      - name: Configure MariaDB bind address
-        ansible.builtin.lineinfile:
-            path: /etc/mysql/mariadb.conf.d/50-server.cnf
-            regexp: "^bind-address"
-            line: "bind-address = 0.0.0.0"
-        notify: Restart MariaDB
-
-      - name: Ensure MariaDB is running
-        ansible.builtin.systemd:
-            name: mariadb
-            state: started
-            enabled: true
-
-      - name: Create application database
-        community.mysql.mysql_db:
-            name: jokedb
-            state: present
-            login_unix_socket: /run/mysqld/mysqld.sock
-
-      - name: Create application database user
-        community.mysql.mysql_user:
-            name: jokedbuser
-            password: "CHANGE_ME"
-            priv: "jokedb.*:ALL"
-            host: "{{ hostvars[groups['app'][0]]['ansible_host'] }}"
-            state: present
-            login_unix_socket: /run/mysqld/mysqld.sock
-
+    - name: Install MariaDB
+      ansible.builtin.apt:
+        name:
+          - mariadb-server
+          - python3-pymysql
+        state: present
+        update_cache: true
+    - name: Configure MariaDB bind address
+      ansible.builtin.lineinfile:
+        path: /etc/mysql/mariadb.conf.d/50-server.cnf
+        regexp: "^bind-address"
+        line: "bind-address = 0.0.0.0"
+      notify: Restart MariaDB
+    - name: Ensure MariaDB is running
+      ansible.builtin.systemd:
+        name: mariadb
+        state: started
+        enabled: true
+    - name: Create application database
+      ansible.mysql.mysql_db:
+        name: jokedb
+        state: present
+        login_unix_socket: /run/mysqld/mysqld.sock
+    - name: Create application database user
+      ansible.mysql.mysql_user:
+        name: jokedbuser
+        password: "CHANGE_ME"
+        priv: "jokedb.*:ALL"
+        host: "{{ hostvars[groups['app'][0]]['ansible_host'] }}"
+        state: present
+        login_unix_socket: /run/mysqld/mysqld.sock
   handlers:
-      - name: Restart MariaDB
-        ansible.builtin.systemd:
-            name: mariadb
-            state: restarted
-
-
+    - name: Restart MariaDB
+      ansible.builtin.systemd:
+        name: mariadb
+        state: restarted
 - name: Configure application server
   hosts: app
   become: true
-
   tasks:
-      - name: Install Java 11
-        ansible.builtin.apt:
-            name: openjdk-11-jre
-            state: present
-            update_cache: true
+    - name: Install Java 11
+      ansible.builtin.apt:
+        name: openjdk-11-jre
+        state: present
+        update_cache: true
+    - name: Create application directory
+      ansible.builtin.file:
+        path: /opt/ref-card-03
+        state: directory
+        owner: ansible
+        group: ansible
+        mode: "0755"
+    - name: Copy application JAR
+      ansible.builtin.copy:
+        src: ../../target/architecture-refcard-03-0.0.1-SNAPSHOT.jar
+        dest: /opt/ref-card-03/app.jar
+        owner: ansible
+        group: ansible
+        mode: "0644"
+      notify: Restart application
+    - name: Install application systemd service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/ref-card-03.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Ref Card 03 Application
+          After=network.target
 
-      - name: Create application directory
-        ansible.builtin.file:
-            path: /opt/ref-card-03
-            state: directory
-            owner: ansible
-            group: ansible
-            mode: "0755"
+          [Service]
+          User=ansible
+          WorkingDirectory=/opt/ref-card-03
+          ExecStart=/usr/bin/java -jar /opt/ref-card-03/app.jar
+          Restart=always
+          RestartSec=5
 
-      - name: Copy application JAR
-        ansible.builtin.copy:
-            src: ../../target/architecture-refcard-03-0.0.1-SNAPSHOT.jar
-            dest: /opt/ref-card-03/app.jar
-            owner: ansible
-            group: ansible
-            mode: "0644"
-        notify: Restart application
+          Environment="DB_URL=jdbc:mariadb://{{ hostvars[groups['db'][0]]['ansible_host'] }}:3306/jokedb"
+          Environment="DB_USERNAME=jokedbuser"
+          Environment="DB_PASSWORD=CHANGE_ME"
 
-      - name: Install application systemd service
-        ansible.builtin.copy:
-            dest: /etc/systemd/system/ref-card-03.service
-            mode: "0644"
-            content: |
-                [Unit]
-                Description=Ref Card 03 Application
-                After=network.target
-
-                [Service]
-                User=ansible
-                WorkingDirectory=/opt/ref-card-03
-                ExecStart=/usr/bin/java -jar /opt/ref-card-03/app.jar
-                Restart=always
-                RestartSec=5
-
-                Environment="DB_URL=jdbc:mariadb://{{ hostvars[groups['db'][0]]['ansible_host'] }}:3306/jokedb"
-                Environment="DB_USERNAME=jokedbuser"
-                Environment="DB_PASSWORD=CHANGE_ME"
-
-                [Install]
-                WantedBy=multi-user.target
-        notify: Restart application
-
+          [Install]
+          WantedBy=multi-user.target
+      notify: Restart application
   handlers:
-      - name: Restart application
-        ansible.builtin.systemd:
-            name: ref-card-03
-            state: restarted
-            enabled: true
-            daemon_reload: true
+    - name: Restart application
+      ansible.builtin.systemd:
+        name: ref-card-03
+        state: restarted
+        enabled: true
+        daemon_reload: true
