@@ -1,1 +1,21 @@
-.vscode
+.direnv/
+
+# Maven
+target/
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+
+# Java
+*.class
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets
+.env
+*.key
+*.pem

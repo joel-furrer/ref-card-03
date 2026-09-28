@@ -1,0 +1,20 @@
+#cloud-config
+
+ssh_pwauth: false
+
+users:
+    - name: ansible
+      gecos: Ansible User
+      groups:
+          - users
+          - admin
+      sudo: "ALL=(ALL) NOPASSWD:ALL"
+      shell: /bin/bash
+      lock_passwd: true
+      ssh_authorized_keys:
+          - "YOUR_PUBLIC_SSH_KEY"
+
+package_update: true
+
+packages:
+    - python3
