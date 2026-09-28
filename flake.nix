@@ -29,6 +29,7 @@
             maven
             jdk11
             yamlfmt
+            docker
           ];
         };
       }
