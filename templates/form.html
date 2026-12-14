@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+{% if let Some(message) = error %}<p role="alert">{{ message }}</p>{% endif %}
+<form class="editor" method="post" action="{{ action }}">
+    <label for="text">Joke text</label>
+    <textarea required id="text" name="text" rows="6">{{ fields.text }}</textarea>
+    <label for="section">Section</label>
+    <select required id="section" name="section_id">
+        <option value="">Choose a section</option>
+        {% for section in sections %}
+        <option value="{{ section.id }}"{% if fields.section_id == section.id.to_string() %} selected{% endif %}>{{ section.name }}</option>
+        {% endfor %}
+    </select>
+    <label for="rating">Rating (0–10)</label>
+    <input required id="rating" name="rating" type="number" min="0" max="10" value="{{ fields.rating }}">
+    <label for="date">Creation date</label>
+    <input required id="date" name="creation_date" type="date" min="0001-01-01" max="9999-12-31" value="{{ fields.creation_date }}">
+    <div class="actions"><button>Save joke</button><a href="/">Cancel</a></div>
+</form>
+{% endblock %}

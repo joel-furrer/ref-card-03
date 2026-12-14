@@ -1,15 +1,12 @@
 .direnv/
-
-# Maven
-target/
+/target/
+/result
+/jokedb.sqlite3*
 
 # IDEs
 .idea/
 .vscode/
 *.iml
-
-# Java
-*.class
 
 # OS
 .DS_Store
