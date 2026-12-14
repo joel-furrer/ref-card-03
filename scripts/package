@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Build committed source on a workstation with an x86_64-linux builder.
+set -euo pipefail
+root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+rev=$(git -C "$root" rev-parse --verify "${1:?usage: scripts/package REV}^{commit}")
+dir="$root/deployment/$rev"
+mkdir -p "$dir"
+nix build --out-link "$dir/result" "git+file://$root?rev=$rev#packages.x86_64-linux.default"
+store=$(readlink -f "$dir/result")
+tmp=$(mktemp "$dir/closure.XXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+# Export dependencies before their consumers. Ordering matters to nix-store --import.
+nix-store --query --requisites "$store" | xargs nix-store --export >"$tmp"
+mv -- "$tmp" "$dir/closure.nar"
+printf '%s\n' "$store" >"$dir/store-path"
+printf '%s\n' "$dir"

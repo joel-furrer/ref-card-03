@@ -1,6 +1,10 @@
 #![forbid(unsafe_code)]
 
-use jokedb::{config::Config, persistence::SqliteCatalog, router};
+use jokedb::{
+    config::{Config, DatabaseConfig},
+    persistence::{Database, MariaDbCatalog, SqliteCatalog},
+    router,
+};
 use std::{error::Error, io, process::ExitCode};
 use tokio::net::TcpListener;
 
@@ -29,7 +33,10 @@ async fn run() -> Result<(), Box<dyn Error + Send + Sync>> {
     let listener = TcpListener::bind(config.address)
         .await
         .map_err(|e| io::Error::new(e.kind(), format!("Could not bind {}: {e}", config.address)))?;
-    let catalog = SqliteCatalog::open(&config.database_path).await?;
+    let catalog: Database = match config.database {
+        DatabaseConfig::Sqlite(path) => SqliteCatalog::open(&path).await?.into(),
+        DatabaseConfig::MariaDb(options) => MariaDbCatalog::open(&options).await?.into(),
+    };
     tracing::info!(address = %config.address, "JokeDB listening");
     axum::serve(listener, router(catalog.clone()))
         .with_graceful_shutdown(shutdown)

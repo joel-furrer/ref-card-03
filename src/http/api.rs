@@ -1,9 +1,5 @@
 use super::{HttpError, JokeId};
-use crate::{
-    application::{Catalog, save_joke},
-    domain::Joke,
-    persistence::SqliteCatalog,
-};
+use crate::{application::save_joke, domain::Joke};
 use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
@@ -28,11 +24,15 @@ pub(super) struct Input {
 
 type Payload = Result<Json<Input>, JsonRejection>;
 
-async fn save(db: SqliteCatalog, id: Option<i64>, body: Payload) -> Result<Json<Joke>, HttpError> {
+async fn save(
+    db: super::SharedCatalog,
+    id: Option<i64>,
+    body: Payload,
+) -> Result<Json<Joke>, HttpError> {
     let Json(input) = body.map_err(|e| HttpError::body(e.status()))?;
     Ok(Json(
         save_joke(
-            &db,
+            db.as_ref(),
             id,
             input.text,
             input.rating,
@@ -43,26 +43,28 @@ async fn save(db: SqliteCatalog, id: Option<i64>, body: Payload) -> Result<Json<
     ))
 }
 
-pub(super) async fn list(State(db): State<SqliteCatalog>) -> Result<Json<Vec<Joke>>, HttpError> {
+pub(super) async fn list(
+    State(db): State<super::SharedCatalog>,
+) -> Result<Json<Vec<Joke>>, HttpError> {
     Ok(Json(db.list().await?))
 }
 
 pub(super) async fn get(
-    State(db): State<SqliteCatalog>,
+    State(db): State<super::SharedCatalog>,
     JokeId(id): JokeId,
 ) -> Result<Json<Joke>, HttpError> {
     Ok(Json(db.get(id).await?))
 }
 
 pub(super) async fn create(
-    State(db): State<SqliteCatalog>,
+    State(db): State<super::SharedCatalog>,
     body: Payload,
 ) -> Result<(StatusCode, Json<Joke>), HttpError> {
     Ok((StatusCode::CREATED, save(db, None, body).await?))
 }
 
 pub(super) async fn update(
-    State(db): State<SqliteCatalog>,
+    State(db): State<super::SharedCatalog>,
     JokeId(id): JokeId,
     body: Payload,
 ) -> Result<Json<Joke>, HttpError> {
@@ -70,7 +72,7 @@ pub(super) async fn update(
 }
 
 pub(super) async fn delete(
-    State(db): State<SqliteCatalog>,
+    State(db): State<super::SharedCatalog>,
     JokeId(id): JokeId,
 ) -> Result<StatusCode, HttpError> {
     db.delete(id).await?;

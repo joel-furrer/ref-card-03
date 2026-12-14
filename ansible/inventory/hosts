@@ -1,8 +1,0 @@
-[app]
-app1 ansible_host=IP_HERE
-
-[db]
-db1 ansible_host=IP_HERE
-
-[all:vars]
-ansible_user=ansible

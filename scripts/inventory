@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+dest="$root/ansible/inventory/aws.yml"
+tmp=$(mktemp "$dest.XXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+tofu -chdir="$root/terraform" output -json | jq -e '
+    def output($name): .[$name].value // error("Missing OpenTofu output: " + $name);
+    {app: {hosts: {web: {
+        ansible_host: output("web_public_ip"), ansible_user: output("ssh_user"),
+        database_endpoint: output("database_endpoint"), database_port: output("database_port"),
+        database_name: output("database_name"), database_admin: output("database_admin")
+    }}}}' >"$tmp"
+mv -- "$tmp" "$dest"

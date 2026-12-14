@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Exercise verified TLS and the real repository against a disposable local database.
+set -euo pipefail
+umask 077
+work=$(mktemp -d)
+pid=
+cleanup() {
+    if [[ -n "$pid" ]]; then
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" || true
+    fi
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
+export DATABASE_BACKEND=mariadb DATABASE_HOST=localhost DATABASE_NAME=jokedb_test DATABASE_USER=jokedbapp
+unset DATABASE_SOCKET
+DATABASE_PASSWORD="p@%:#$(openssl rand -hex 16)"
+DATABASE_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+export DATABASE_PASSWORD DATABASE_PORT DATABASE_CA="$work/ca.pem"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=JokeDB-test-CA \
+    -keyout "$work/ca.key" -out "$DATABASE_CA" >"$work/pki.log" 2>&1
+openssl req -new -newkey rsa:2048 -nodes -subj /CN=localhost \
+    -keyout "$work/server.key" -out "$work/server.csr" >>"$work/pki.log" 2>&1
+printf '%s\n' 'subjectAltName=DNS:localhost' 'extendedKeyUsage=serverAuth' >"$work/extensions"
+openssl x509 -req -days 1 -in "$work/server.csr" -CA "$DATABASE_CA" -CAkey "$work/ca.key" \
+    -CAcreateserial -extfile "$work/extensions" -out "$work/server.pem" >>"$work/pki.log" 2>&1
+mariadb-install-db --no-defaults --datadir="$work/data" --auth-root-socket-user="$(id -un)" >"$work/install.log"
+mariadbd --no-defaults --datadir="$work/data" --socket="$work/db.sock" --pid-file="$work/db.pid" \
+    --bind-address=127.0.0.1 --port="$DATABASE_PORT" --ssl-ca="$DATABASE_CA" \
+    --ssl-key="$work/server.key" --ssl-cert="$work/server.pem" --log-error="$work/server.log" &
+pid=$!
+client=(mariadb --no-defaults --socket="$work/db.sock" --user="$(id -un)")
+for _ in {1..100}; do
+    if "${client[@]}" -e 'SELECT 1' >/dev/null 2>&1; then break; fi
+    if ! kill -0 "$pid" 2>/dev/null; then cat "$work/server.log" >&2; exit 1; fi
+    sleep 0.1
+done
+"${client[@]}" <<SQL
+CREATE DATABASE jokedb_test CHARACTER SET utf8mb4;
+CREATE USER 'jokedbapp'@'localhost' IDENTIFIED BY '$DATABASE_PASSWORD' REQUIRE SSL;
+GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,INDEX,REFERENCES ON jokedb_test.* TO 'jokedbapp'@'localhost';
+SQL
+cargo test --locked --lib persistence::mariadb::tests::real_mariadb -- --ignored --exact

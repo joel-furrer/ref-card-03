@@ -1,6 +1,29 @@
 use crate::application::{Catalog, CatalogError, Change};
 use crate::domain::{InvalidJoke, Joke, JokeDetails, Section};
 use chrono::NaiveDate;
+use std::sync::Arc;
+mod mariadb;
+pub use mariadb::MariaDbCatalog;
+
+#[derive(Clone)]
+pub struct Database(pub(crate) Arc<dyn Catalog>);
+
+impl Database {
+    pub async fn close(&self) {
+        self.0.close().await;
+    }
+}
+
+impl From<SqliteCatalog> for Database {
+    fn from(db: SqliteCatalog) -> Self {
+        Self(Arc::new(db))
+    }
+}
+impl From<MariaDbCatalog> for Database {
+    fn from(db: MariaDbCatalog) -> Self {
+        Self(Arc::new(db))
+    }
+}
 use sqlx::{
     ConnectOptions, SqliteConnection, SqlitePool,
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions},
@@ -10,7 +33,7 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum StartupError {
-    #[error("Could not open the SQLite database or acquire the migration lock")]
+    #[error("Could not open the database or acquire the migration lock")]
     Database(#[from] sqlx::Error),
     #[error("Could not apply database migrations")]
     Migrations(#[from] sqlx::migrate::MigrateError),
@@ -36,7 +59,7 @@ impl SqliteCatalog {
         // SQLite's SQLx migrator has no advisory lock. Serialize discovery and
         // application of pending migrations even during overlapping startups.
         let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-        sqlx::migrate!().run(&mut *tx).await?;
+        sqlx::migrate!("./migrations/sqlite").run(&mut *tx).await?;
         tx.commit().await?;
         Ok(Self(pool))
     }
@@ -60,12 +83,14 @@ impl From<sqlx::Error> for CatalogError {
                 .code()
                 .and_then(|s| s.parse::<i32>().ok())
                 .map(|n| n & 0xff);
-            if matches!(primary, Some(5 | 6)) {
+            if db.try_downcast_ref::<sqlx::sqlite::SqliteError>().is_some()
+                && matches!(primary, Some(5 | 6))
+            {
                 return Self::Unavailable(Box::new(error));
             }
         }
         match error {
-            sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed => {
+            sqlx::Error::Io(_) | sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed => {
                 Self::Unavailable(Box::new(error))
             }
             _ => Self::Persistence(Box::new(error)),
@@ -100,7 +125,11 @@ async fn find(conn: &mut SqliteConnection, id: i64) -> Result<Joke, CatalogError
     .ok_or(CatalogError::NotFound)
 }
 
+#[async_trait::async_trait]
 impl Catalog for SqliteCatalog {
+    async fn close(&self) {
+        self.0.close().await;
+    }
     async fn list(&self) -> Result<Vec<Joke>, CatalogError> {
         let rows = sqlx::query_as(
             "SELECT j.id, j.text, j.rating, j.creation_date, s.id, s.name

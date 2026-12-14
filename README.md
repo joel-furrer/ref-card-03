@@ -1,6 +1,21 @@
 # JokeDB
 
-JokeDB is a small web application for collecting, rating and editing jokes. A single Rust executable serves a searchable HTML collection, standard forms and the versioned JSON API. Each joke belongs to a section. The home page shows the collection-wide count and average rating.
+JokeDB is the BBW Ref-Card-03 infrastructure-as-code assignment and a small web application for collecting, rating and editing jokes. A single Rust executable serves a searchable HTML collection, standard forms and the versioned JSON API. Each joke belongs to a section. The home page shows the collection-wide count and average rating.
+
+## AWS deployment
+
+The presentation tier is the Askama HTML frontend in the browser. Nginx on public EC2 accepts HTTP on port 80 and proxies to the Axum application tier on loopback port 8080. The application connects over verified TLS to the MariaDB data tier on private RDS. SQLite remains the local default.
+
+```mermaid
+flowchart LR
+    Browser["Browser · HTML and forms"] -->|HTTP 80| Nginx
+    subgraph EC2["Public subnet · Ubuntu EC2"]
+        Nginx -->|127.0.0.1:8080| JokeDB
+    end
+    JokeDB -->|MariaDB TLS 3306| RDS["Single-AZ RDS · private subnet group in two AZs"]
+```
+
+The deployment is prepared for a Learner Lab. Actual AWS provisioning, a second idempotence run on Ubuntu, live persistence evidence and priced estimates are pending. The runbook covers credentials, the reviewed OpenTofu plan, Ansible, cleanup and submission. [Deployment and submission](terraform/README.md) · [Cost scenarios](docs/costs.md)
 
 ## Run
 
@@ -10,7 +25,7 @@ With Nix and flakes enabled on x86-64 or AArch64 Linux:
 nix run
 ```
 
-Open <http://127.0.0.1:8080>. Use `nix build` to produce `./result/bin/jokedb`, or `nix develop` for a shell with Cargo, rustc, Clippy, rustfmt and the SQLite CLI.
+Open <http://127.0.0.1:8080>. Once this revision is available upstream, the remote entry point is `nix run github:joel-furrer/ref-card-03`. Use `nix build` to produce `./result/bin/jokedb`, or `nix develop` for a shell with Cargo, rustc, Clippy, rustfmt and the SQLite CLI.
 
 Without Nix, install a compatible stable Rust toolchain (edition 2024, Rust 1.94 or later) and a C compiler/linker for bundled SQLite. Run these commands from the checkout:
 
@@ -27,10 +42,11 @@ The executable embeds the migrations, Askama templates, stylesheet and original 
 | --- | --- | --- |
 | `HOST` | `127.0.0.1` | Bind IPv4 or IPv6 address |
 | `PORT` | `8080` | TCP port, 1–65535 |
+| `DATABASE_BACKEND` | `sqlite` | Select `sqlite` or `mariadb` |
 | `DATABASE_PATH` | `jokedb.sqlite3` | SQLite filename, relative to the process working directory or absolute |
 | `RUST_LOG` | `info` | Tracing filter, e.g. `warn,jokedb=info` |
 
-For deployment, set an absolute database path in an existing writable directory on a local filesystem, outside the Nix store. SQLite must be able to create its WAL and shared-memory files there. Startup fails with a nonzero exit code if configuration, binding or migration fails. Logs go to the process output streams. On Unix, SIGINT and SIGTERM drain active HTTP requests and close the database pool.
+For a persistent SQLite deployment, set an absolute database path in an existing writable directory on a local filesystem, outside the Nix store. SQLite must be able to create its WAL and shared-memory files there. Startup fails with a nonzero exit code if configuration, binding or migration fails. Logs go to the process output streams. On Unix, SIGINT and SIGTERM drain active HTTP requests and close the database pool.
 
 The API allows anyone who can reach it to edit the collection. Bind to a trusted interface or restrict access at a reverse proxy. For HTTPS, terminate TLS at the proxy. Browser form writes require same-origin Fetch Metadata or, for direct HTTP clients without that header, an Origin matching the HTTP Host including port. Successful form writes redirect with 303. Requests have a 15-second handler timeout and form/JSON bodies have a 512 KiB limit.
 
@@ -40,7 +56,21 @@ SQLx applies pending numbered SQL migrations inside a SQLite write transaction b
 
 The pool uses up to four connections with foreign key enforcement, WAL and a five-second busy timeout. Create and update return the saved joke and its section from the same transaction. For a live backup, use SQLite's backup command/API. For a file copy, shut down JokeDB cleanly first.
 
-**Existing MariaDB installations need a separate import.** Startup never reads MariaDB. Preserve a backup before cutover. For a custom collection, initialize a separate SQLite file, stop the app, and replace its sample records with the exported records in a transaction with foreign keys enabled. Remove sample jokes before sample sections and import sections before jokes. Preserve IDs, map `joke.section_idfs` to `joke.section_id`, and convert `creation_date` to the intended calendar date. Keep the migration ledger. Verify counts, section references and dates before switching traffic. The infrastructure directories describe the previous deployment and are managed separately.
+### MariaDB
+
+Use a dedicated empty database or one already migrated by this Rust application. Set the variables below in the process environment. Credentials are passed as separate SQLx parameters, so punctuation in passwords needs no URL encoding. For a local Unix socket, set `DATABASE_SOCKET` to its absolute path and omit `DATABASE_HOST`, `DATABASE_PORT` and `DATABASE_CA`. Socket authentication can use an empty password. TCP always requires a password and a CA file and verifies the server hostname.
+
+```sh
+export DATABASE_BACKEND=mariadb DATABASE_HOST=db.example.org DATABASE_PORT=3306
+export DATABASE_NAME=jokedb DATABASE_USER=jokedbapp DATABASE_CA=/path/to/ca.pem
+read -rsp 'MariaDB password: ' DATABASE_PASSWORD; echo
+export DATABASE_PASSWORD
+nix run
+```
+
+The MySQL driver uses a five-connection pool with a ten-second acquisition timeout. SQLx applies the MariaDB migrations under its database migration lock. InnoDB foreign keys and transactions protect joke writes. MariaDB DDL implicitly commits. If a migration fails, inspect the schema and migration ledger and restore or repair from backup before retrying. Both dialects seed the same five sections and 20 jokes once. The original Rust SQLite migration files retain their versions and contents. Existing SQLite files reopen directly.
+
+Data import from a legacy Java schema or between database engines is a separate operation. Back up the source, import into a separate migrated database, preserve IDs and section references, and verify dates and counts before cutover.
 
 ## HTTP interface
 
@@ -74,10 +104,17 @@ Compared with the Spring application, JokeDB enforces the original form rules on
 | --- | --- |
 | `src/domain.rs` | Joke, section and input invariants |
 | `src/application.rs` | Save use case, create/update section rules and catalog interface |
-| `src/persistence.rs`, `migrations/` | SQLx pool, transactions, embedded schema and seed |
+| `src/persistence.rs`, `src/persistence/mariadb.rs`, `migrations/{sqlite,mariadb}/` | SQLx catalog implementations, transactions and versioned schema/seed |
 | `src/http/`, `templates/`, `static/` | Axum routes, JSON/form inputs, error responses, Askama pages and assets |
 | `src/config.rs`, `src/main.rs` | Typed environment configuration, tracing, startup and shutdown |
 | `src/persistence/tests.rs`, `tests/http.rs` | Real SQLite and in-process router tests |
+
+| Infrastructure directory | Responsibility |
+| --- | --- |
+| `terraform/` | One OpenTofu root module, AWS provider lock, mocked topology test and lab runbook |
+| `ansible/` | Ubuntu configuration, scoped database user, Nix installation, systemd and Nginx |
+| `scripts/` | Generate inventory, export a pinned release closure, run the real MariaDB test |
+| `cloud-init/` | Historical files preserved separately from the AWS deployment |
 
 ```sh
 cargo fmt --all -- --check
@@ -87,4 +124,8 @@ cargo build --locked --release
 nix flake check
 ```
 
-Tests create isolated temporary databases. Compiling queries and rendering templates requires no database connection. The Nix check builds the package and runs formatting, linting and tests using the pinned inputs and Cargo.lock.
+The default suite creates isolated SQLite databases. It explicitly marks the external MariaDB test ignored. Inside `nix develop`, run `scripts/test-mariadb` separately. It starts a temporary loopback MariaDB server with a private test CA and a schema-scoped account, checks rejection of a mismatched hostname, exercises migrations and CRUD, then stops the server and removes its temporary data. No external service or container is needed.
+
+From `terraform/`, run `tofu fmt -check -recursive`, `tofu init -backend=false`, `tofu validate` and `tofu test`. From `ansible/`, run `ansible-playbook -i inventory/example.yml --syntax-check playbooks/site.yml` and `ANSIBLE_INVENTORY=inventory/example.yml ansible-lint --offline playbooks/site.yml`. The flake shell supplies the tools, including the MySQL Ansible collection.
+
+Compiling queries and rendering templates requires no database connection. The Nix check builds the package and runs formatting, linting and tests using the pinned inputs and Cargo.lock.

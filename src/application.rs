@@ -21,7 +21,9 @@ pub(crate) enum Change {
     Update { id: i64, section: Option<i64> },
 }
 
-pub(crate) trait Catalog {
+#[async_trait::async_trait]
+pub(crate) trait Catalog: Send + Sync {
+    async fn close(&self);
     async fn list(&self) -> Result<Vec<Joke>, CatalogError>;
     async fn get(&self, id: i64) -> Result<Joke, CatalogError>;
     async fn sections(&self) -> Result<Vec<Section>, CatalogError>;
@@ -30,7 +32,7 @@ pub(crate) trait Catalog {
 }
 
 pub(crate) async fn save_joke(
-    catalog: &impl Catalog,
+    catalog: &dyn Catalog,
     id: Option<i64>,
     text: String,
     rating: i32,

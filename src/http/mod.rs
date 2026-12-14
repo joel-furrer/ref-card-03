@@ -1,7 +1,10 @@
 mod api;
 mod pages;
 
-use crate::{application::CatalogError, persistence::SqliteCatalog};
+use crate::{
+    application::{Catalog, CatalogError},
+    persistence::Database,
+};
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, FromRequestParts, Path, Request},
@@ -14,7 +17,9 @@ use serde::Serialize;
 use std::time::Duration;
 use tower_http::timeout::TimeoutLayer;
 
-pub fn router(catalog: SqliteCatalog) -> Router {
+type SharedCatalog = std::sync::Arc<dyn Catalog>;
+
+pub fn router(catalog: impl Into<Database>) -> Router {
     let forms = Router::new()
         .route("/jokes", post(pages::create))
         .route("/jokes/{id}", post(pages::update))
@@ -39,7 +44,7 @@ pub fn router(catalog: SqliteCatalog) -> Router {
             Duration::from_secs(15),
         ))
         .layer(middleware::map_response(security_headers))
-        .with_state(catalog)
+        .with_state(catalog.into().0)
 }
 
 async fn stylesheet() -> impl IntoResponse {

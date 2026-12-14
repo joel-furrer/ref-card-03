@@ -1,3 +1,4 @@
 ---
 collections:
-    - name: community.mysql
+  - name: ansible.mysql
+    version: 5.2.0

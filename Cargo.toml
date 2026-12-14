@@ -6,11 +6,12 @@ rust-version = "1.94"
 publish = false
 
 [dependencies]
+async-trait = "0.1"
 askama = "0.16"
 axum = { version = "0.8", default-features = false, features = ["form", "http1", "json", "query", "tokio"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 serde = { version = "1", features = ["derive"] }
-sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio", "macros", "migrate", "chrono"] }
+sqlx = { version = "0.9", default-features = false, features = ["sqlite", "mysql", "tls-rustls-ring-webpki", "runtime-tokio", "macros", "migrate", "chrono"] }
 thiserror = "2"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
 tower-http = { version = "0.7", features = ["timeout"] }

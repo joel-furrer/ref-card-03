@@ -1,94 +1,240 @@
-- name: Configure database server
-  hosts: db
+---
+- name: Deploy JokeDB to the Ubuntu application host
+  hosts: app
   become: true
+  gather_facts: false
+  vars:
+    release_dir: "{{ lookup('ansible.builtin.env', 'JOKEDB_RELEASE_DIR', default=undef()) }}"
+    package_path: "{{ lookup('ansible.builtin.file', release_dir ~ '/store-path') }}"
+    admin_password: "{{ lookup('ansible.builtin.env', 'TF_VAR_db_password', default=undef()) }}"
+    app_password: "{{ lookup('ansible.builtin.env', 'JOKEDB_DB_PASSWORD', default=undef()) }}"
+    nix_version: "2.6.0+dfsg-3"
+    rds_bundle_sha256: "90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b"
   tasks:
-    - name: Install MariaDB
+    - name: Wait for SSH and Python
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: Gather platform facts
+      ansible.builtin.setup:
+
+    - name: Check supported deployment target and release
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '22.04'
+          - ansible_facts.architecture == 'x86_64'
+          - package_path is match('^/nix/store/[a-z0-9]{32}-jokedb-[a-zA-Z0-9.-]+$')
+
+    - name: Require distinct nonempty database credentials
+      ansible.builtin.assert:
+        that:
+          - admin_password | length > 0
+          - app_password | length >= 12
+          - app_password != admin_password
+          - app_password is not search('[\r\n]')
+      no_log: true
+
+    - name: Install Nix and runtime packages from Ubuntu
       ansible.builtin.apt:
         name:
-          - mariadb-server
+          - "nix-bin={{ nix_version }}"
+          - "nix-setup-systemd={{ nix_version }}"
+          - nginx
+          - ca-certificates
           - python3-pymysql
         state: present
         update_cache: true
-    - name: Configure MariaDB bind address
+        cache_valid_time: 86400
+
+    - name: Enable Nix commands and flakes
       ansible.builtin.lineinfile:
-        path: /etc/mysql/mariadb.conf.d/50-server.cnf
-        regexp: "^bind-address"
-        line: "bind-address = 0.0.0.0"
-      notify: Restart MariaDB
-    - name: Ensure MariaDB is running
-      ansible.builtin.systemd:
-        name: mariadb
+        path: /etc/nix/nix.conf
+        regexp: '^experimental-features\s*='
+        line: experimental-features = nix-command flakes
+        create: true
+        mode: "0644"
+      notify: Restart Nix daemon
+
+    - name: Enable Nix daemon socket
+      ansible.builtin.systemd_service:
+        name: nix-daemon.socket
+        enabled: true
         state: started
-        enabled: true
-    - name: Create application database
-      ansible.mysql.mysql_db:
+
+    - name: Create application service group
+      ansible.builtin.group:
         name: jokedb
-        state: present
-        login_unix_socket: /run/mysqld/mysqld.sock
-    - name: Create application database user
-      ansible.mysql.mysql_user:
-        name: jokedbuser
-        password: "CHANGE_ME"
-        priv: "jokedb.*:ALL"
-        host: "{{ hostvars[groups['app'][0]]['ansible_host'] }}"
-        state: present
-        login_unix_socket: /run/mysqld/mysqld.sock
-  handlers:
-    - name: Restart MariaDB
-      ansible.builtin.systemd:
-        name: mariadb
-        state: restarted
-- name: Configure application server
-  hosts: app
-  become: true
-  tasks:
-    - name: Install Java 11
-      ansible.builtin.apt:
-        name: openjdk-11-jre
-        state: present
-        update_cache: true
-    - name: Create application directory
+        system: true
+
+    - name: Create application service user
+      ansible.builtin.user:
+        name: jokedb
+        group: jokedb
+        system: true
+        create_home: false
+        home: /var/lib/jokedb
+        shell: /usr/sbin/nologin
+
+    - name: Create configuration and import directories
       ansible.builtin.file:
-        path: /opt/ref-card-03
+        path: "{{ item }}"
         state: directory
-        owner: ansible
-        group: ansible
+        owner: root
+        group: root
         mode: "0755"
-    - name: Copy application JAR
-      ansible.builtin.copy:
-        src: ../../target/architecture-refcard-03-0.0.1-SNAPSHOT.jar
-        dest: /opt/ref-card-03/app.jar
-        owner: ansible
-        group: ansible
+      loop:
+        - /etc/jokedb
+        - /var/cache/jokedb
+
+    - name: Check whether the release is installed
+      ansible.builtin.stat:
+        path: "{{ package_path }}/bin/jokedb"
+      register: installed
+
+    - name: Install the workstation-built closure
+      when: not installed.stat.exists
+      block:
+        - name: Transfer the Nix closure
+          ansible.builtin.copy:
+            src: "{{ release_dir }}/closure.nar"
+            dest: /var/cache/jokedb/closure.nar
+            mode: "0600"
+
+        - name: Import the release with its dependencies
+          ansible.builtin.shell: /usr/bin/nix-store --import < /var/cache/jokedb/closure.nar
+          args:
+            creates: "{{ package_path }}/bin/jokedb"
+
+    - name: Remove the transfer archive
+      ansible.builtin.file:
+        path: /var/cache/jokedb/closure.nar
+        state: absent
+
+    - name: Register the active release as a garbage collection root
+      ansible.builtin.file:
+        src: "{{ package_path }}"
+        dest: /nix/var/nix/gcroots/jokedb
+        state: link
+        force: true
+      notify: Restart JokeDB
+
+    - name: Install the Amazon RDS trust bundle
+      ansible.builtin.get_url:
+        url: https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+        dest: /etc/jokedb/rds-ca.pem
+        checksum: "sha256:{{ rds_bundle_sha256 }}"
         mode: "0644"
-      notify: Restart application
-    - name: Install application systemd service
+
+    - name: Wait for the private RDS endpoint from EC2
+      ansible.builtin.wait_for:
+        host: "{{ database_endpoint }}"
+        port: "{{ database_port }}"
+        timeout: 300
+
+    - name: Provision a TLS-only account scoped to the application schema
+      ansible.mysql.mysql_user:
+        login_host: "{{ database_endpoint }}"
+        login_port: "{{ database_port }}"
+        login_user: "{{ database_admin }}"
+        login_password: "{{ admin_password }}"
+        config_file: ""
+        ca_cert: /etc/jokedb/rds-ca.pem
+        check_hostname: true
+        name: jokedbapp
+        host: "%"
+        password: "{{ app_password }}"
+        priv: "{{ database_name }}.*:SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,INDEX,REFERENCES"
+        tls_requires:
+          ssl:
+        state: present
+      no_log: true
+
+    - name: Install protected runtime settings
+      ansible.builtin.template:
+        src: jokedb.env.j2
+        dest: /etc/jokedb/jokedb.env
+        owner: root
+        group: root
+        mode: "0600"
+      diff: false
+      no_log: true
+      notify: Restart JokeDB
+
+    - name: Install the application unit
       ansible.builtin.copy:
-        dest: /etc/systemd/system/ref-card-03.service
+        src: "{{ playbook_dir }}/templates/jokedb.service"
+        dest: /etc/systemd/system/jokedb.service
         mode: "0644"
-        content: |
-          [Unit]
-          Description=Ref Card 03 Application
-          After=network.target
+      notify: Restart JokeDB
 
-          [Service]
-          User=ansible
-          WorkingDirectory=/opt/ref-card-03
-          ExecStart=/usr/bin/java -jar /opt/ref-card-03/app.jar
-          Restart=always
-          RestartSec=5
+    - name: Configure the default Nginx virtual host
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/templates/nginx.conf"
+        dest: /etc/nginx/sites-available/default
+        mode: "0644"
+      notify: Reload Nginx
 
-          Environment="DB_URL=jdbc:mariadb://{{ hostvars[groups['db'][0]]['ansible_host'] }}:3306/jokedb"
-          Environment="DB_USERNAME=jokedbuser"
-          Environment="DB_PASSWORD=CHANGE_ME"
+    - name: Enable the default virtual host
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/default
+        dest: /etc/nginx/sites-enabled/default
+        state: link
+      notify: Reload Nginx
 
-          [Install]
-          WantedBy=multi-user.target
-      notify: Restart application
-  handlers:
-    - name: Restart application
-      ansible.builtin.systemd:
-        name: ref-card-03
-        state: restarted
+    - name: Activate configuration changes before health checks
+      ansible.builtin.meta: flush_handlers
+
+    - name: Enable and start both services
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
         enabled: true
+        state: started
+      loop:
+        - jokedb
+        - nginx
+
+    - name: Read the service manager status
+      ansible.builtin.service_facts:
+
+    - name: Verify systemd reports JokeDB running
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.services['jokedb.service'].state == 'running'
+
+    - name: Verify direct liveness, proxy forwarding and database-backed reads
+      ansible.builtin.uri:
+        url: "{{ item }}"
+        status_code: 200
+        use_proxy: false
+      loop:
+        - http://127.0.0.1:8080/healthz
+        - http://127.0.0.1/healthz
+        - http://127.0.0.1/api/v1/jokes
+      register: probe
+      retries: 10
+      delay: 2
+      until: probe is succeeded
+
+  handlers:
+    - name: Restart Nix daemon
+      ansible.builtin.systemd_service:
+        name: nix-daemon.service
+        state: restarted
+
+    - name: Restart JokeDB
+      ansible.builtin.systemd_service:
+        name: jokedb
         daemon_reload: true
+        state: restarted
+
+    - name: Validate Nginx configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+      listen: Reload Nginx
+
+    - name: Reload the proxy
+      ansible.builtin.systemd_service:
+        name: nginx
+        state: reloaded
+      listen: Reload Nginx

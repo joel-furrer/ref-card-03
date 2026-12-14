@@ -1,0 +1,10 @@
+---
+app:
+  hosts:
+    web:
+      ansible_host: 192.0.2.10
+      ansible_user: ubuntu
+      database_endpoint: db.example.invalid
+      database_port: 3306
+      database_name: jokedb
+      database_admin: jokedbadmin

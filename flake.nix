@@ -39,7 +39,7 @@
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [
             cargo rustc clippy rustfmt sqlite
-            python3 uv ansible ansible-lint yamlfmt
+            python3 uv ansible ansible-lint yamlfmt openssl mariadb opentofu awscli2 infracost jq openssh rsync
           ];
         };
       });

@@ -1,0 +1,29 @@
+[Unit]
+Description=JokeDB Rust web application
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=jokedb
+Group=jokedb
+ExecStart=/nix/var/nix/gcroots/jokedb/bin/jokedb
+EnvironmentFile=/etc/jokedb/jokedb.env
+WorkingDirectory=/var/lib/jokedb
+StateDirectory=jokedb
+StateDirectoryMode=0750
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,8 +1,7 @@
 use super::{HttpError, JokeId};
 use crate::{
-    application::{Catalog, CatalogError, save_joke},
+    application::{CatalogError, save_joke},
     domain::{InvalidJoke, Joke, Section},
-    persistence::SqliteCatalog,
 };
 use askama::Template;
 use axum::{
@@ -37,7 +36,7 @@ struct Index {
 }
 
 pub(super) async fn index(
-    State(db): State<SqliteCatalog>,
+    State(db): State<super::SharedCatalog>,
     Query(search): Query<Search>,
 ) -> Result<Html<String>, HttpError> {
     let mut jokes = db.list().await?;
@@ -79,7 +78,7 @@ struct Editor {
 }
 
 async fn editor(
-    db: &SqliteCatalog,
+    db: &super::SharedCatalog,
     id: Option<i64>,
     fields: Fields,
     error: Option<String>,
@@ -97,7 +96,9 @@ async fn editor(
     })
 }
 
-pub(super) async fn new_form(State(db): State<SqliteCatalog>) -> Result<Html<String>, HttpError> {
+pub(super) async fn new_form(
+    State(db): State<super::SharedCatalog>,
+) -> Result<Html<String>, HttpError> {
     editor(
         &db,
         None,
@@ -113,7 +114,7 @@ pub(super) async fn new_form(State(db): State<SqliteCatalog>) -> Result<Html<Str
 }
 
 pub(super) async fn edit_form(
-    State(db): State<SqliteCatalog>,
+    State(db): State<super::SharedCatalog>,
     JokeId(id): JokeId,
 ) -> Result<Html<String>, HttpError> {
     let joke = db.get(id).await?;
@@ -133,7 +134,11 @@ pub(super) async fn edit_form(
 
 type FormBody = Result<Form<Fields>, FormRejection>;
 
-async fn submit(db: SqliteCatalog, id: Option<i64>, body: FormBody) -> Result<Response, HttpError> {
+async fn submit(
+    db: super::SharedCatalog,
+    id: Option<i64>,
+    body: FormBody,
+) -> Result<Response, HttpError> {
     let Form(fields) = body.map_err(|e| HttpError::body(e.status()))?;
     let result = async {
         let rating = fields.rating.parse().map_err(|_| InvalidJoke::Rating)?;
@@ -142,7 +147,7 @@ async fn submit(db: SqliteCatalog, id: Option<i64>, body: FormBody) -> Result<Re
             .parse()
             .map_err(|_| InvalidJoke::Section)?;
         save_joke(
-            &db,
+            db.as_ref(),
             id,
             fields.text.clone(),
             rating,
@@ -163,14 +168,14 @@ async fn submit(db: SqliteCatalog, id: Option<i64>, body: FormBody) -> Result<Re
 }
 
 pub(super) async fn create(
-    State(db): State<SqliteCatalog>,
+    State(db): State<super::SharedCatalog>,
     body: FormBody,
 ) -> Result<Response, HttpError> {
     submit(db, None, body).await
 }
 
 pub(super) async fn update(
-    State(db): State<SqliteCatalog>,
+    State(db): State<super::SharedCatalog>,
     JokeId(id): JokeId,
     body: FormBody,
 ) -> Result<Response, HttpError> {
@@ -178,7 +183,7 @@ pub(super) async fn update(
 }
 
 pub(super) async fn delete(
-    State(db): State<SqliteCatalog>,
+    State(db): State<super::SharedCatalog>,
     JokeId(id): JokeId,
 ) -> Result<Redirect, HttpError> {
     db.delete(id).await?;
